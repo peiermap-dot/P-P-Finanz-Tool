@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Finanzanalyse-Tool – Top Aktien USA & Schweiz</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        :root {
+            --color-primary: #1e3a5f;
+            --color-primary-light: #2d5a8a;
+            --color-accent: #e8a838;
+            --color-success: #10b981;
+            --color-danger: #ef4444;
+            --color-bg: #f8fafc;
+            --color-card: #ffffff;
+            --color-border: #e2e8f0;
+            --color-text: #1e293b;
+            --color-text-muted: #64748b;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --color-primary: #3b82f6;
+                --color-primary-light: #60a5fa;
+                --color-accent: #fbbf24;
+                --color-bg: #0f172a;
+                --color-card: #1e293b;
+                --color-border: #334155;
+                --color-text: #f1f5f9;
+                --color-text-muted: #94a3b8;
+            }
+        }
+        body { background: var(--color-bg); color: var(--color-text); }
+        .card { background: var(--color-card); border: 1px solid var(--color-border); border-radius: 12px; }
+        .table-header { background: var(--color-primary); color: white; }
+        .positive { color: var(--color-success); }
+        .negative { color: var(--color-danger); }
+        .neutral { color: var(--color-text-muted); }
+        .flag-usa::before { content: "🇺🇸 "; }
+        .flag-ch::before { content: "🇨🇭 "; }
+        .sortable { cursor: pointer; user-select: none; }
+        .sortable:hover { background: rgba(232,168,56,0.1); }
+        .sort-asc::after { content: " ▲"; font-size: 0.7em; }
+        .sort-desc::after { content: " ▼"; font-size: 0.7em; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-in { animation: fadeIn 0.4s ease-out forwards; }
+        .delay-1 { animation-delay: 0.1s; opacity: 0; }
+        .delay-2 { animation-delay: 0.2s; opacity: 0; }
+        .delay-3 { animation-delay: 0.3s; opacity: 0; }
+    </style>
+</head>
+<body class="min-h-screen">
+    <!-- Header -->
+    <header class="bg-[var(--color-card)] border-b border-[var(--color-border)] sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 py-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                    <h1 class="text-2xl font-bold text-[var(--color-primary)]">Finanzanalyse-Tool</h1>
+                    <p class="text-sm text-[var(--color-text-muted)] mt-1">Top-Performer USA & Schweiz – Aktuelle Kurse & Kennzahlen</p>
+                </div>
+                <div class="flex items-center gap-4 text-sm text-[var(--color-text-muted)]">
+                    <span id="lastUpdate" class="font-mono">–</span>
+                    <button id="refreshBtn" class="px-3 py-1.5 bg-[var(--color-primary)] text-white rounded-lg hover:bg-[var(--color-primary-light)] transition-colors text-sm font-medium">
+                        Daten aktualisieren
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Summary Cards -->
+    <main class="max-w-7xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6" id="summaryCards">
+            <!-- Dynamisch gefüllt -->
+        </div>
+
+        <!-- Tabs für Länder -->
+        <div class="card mb-6">
+            <div class="flex border-b border-[var(--color-border)]" id="countryTabs">
+                <button class="tab-btn px-6 py-3 font-medium text-sm border-b-2 border-transparent hover:border-[var(--color-accent)] transition-colors" data-country="all">Alle (35)</button>
+                <button class="tab-btn px-6 py-3 font-medium text-sm border-b-2 border-[var(--color-primary)] text-[var(--color-primary)]" data-country="USA">🇺🇸 USA (20)</button>
+                <button class="tab-btn px-6 py-3 font-medium text-sm border-b-2 border-transparent hover:border-[var(--color-accent)] transition-colors" data-country="Schweiz">🇨🇭 Schweiz (15)</button>
+            </div>
+        </div>
+
+        <!-- Sortierbare Tabelle -->
+        <div class="card overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full" id="stockTable">
+                    <thead class="table-header">
+                        <tr>
+                            <th class="px-4 py-3 text-left text-sm font-semibold sortable" data-sort="rank">#</th>
+                            <th class="px-4 py-3 text-left text-sm font-semibold sortable" data-sort="flag">Land</th>
+                            <th class="px-4 py-3 text-left text-sm font-semibold sortable" data-sort="ticker">Ticker</th>
+                            <th class="px-4 py-3 text-left text-sm font-semibold sortable" data-sort="name">Name</th>
+                            <th class="px-4 py-3 text-left text-sm font-semibold sortable" data-sort="sector">Sektor</th>
+                            <th class="px-4 py-3 text-right text-sm font-semibold sortable" data-sort="price">Kurs</th>
+                            <th class="px-4 py-3 text-right text-sm font-semibold sortable" data-sort="pe">KGV</th>
+                            <th class="px-4 py-3 text-right text-sm font-semibold sortable" data-sort="roe">ROE (%)</th>
+                            <th class="px-4 py-3 text-right text-sm font-semibold sortable" data-sort="div">Div. (%)</th>
+                            <th class="px-4 py-3 text-right text-sm font-semibold sortable" data-sort="perf1m">1M (%)</th>
+                            <th class="px-4 py-3 text-right text-sm font-semibold sortable" data-sort="perf3m">3M (%)</th>
+                            <th class="px-4 py-3 text-right text-sm font-semibold sortable" data-sort="perf1y">1J (%)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stockBody" class="divide-y divide-[var(--color-border)]">
+                        <!-- Dynamisch gefüllt -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Charts Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-8" id="chartsSection">
+            <div class="card p-6 animate-in delay-1">
+                <h3 class="text-lg font-semibold mb-4">Top 10 – 1-Jahres-Performance</h3>
+                <canvas id="perf1yChart" height="300"></canvas>
+            </div>
+            <div class="card p-6 animate-in delay-2">
+                <h3 class="text-lg font-semibold mb-4">KGV vs. ROE – Bewertung & Rentabilität</h3>
+                <canvas id="peRoeChart" height="300"></canvas>
+            </div>
+            <div class="card p-6 animate-in delay-3">
+                <h3 class="text-lg font-semibold mb-4">Sektor-Verteilung</h3>
+                <canvas id="sectorChart" height="300"></canvas>
+            </div>
+            <div class="card p-6">
+                <h3 class="text-lg font-semibold mb-4">Performance 1M vs 3M</h3>
+                <canvas id="perfScatterChart" height="300"></canvas>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-[var(--color-card)] border-t border-[var(--color-border)] mt-12">
+        <div class="max-w-7xl mx-auto px-4 py-6 text-center text-sm text-[var(--color-text-muted)]">
+            <p>Datenquelle: Yahoo Finance (via yfinance) | Nicht als Anlageberatung zu verstehen | Kurse können verzögert sein</p>
+            <p class="mt-1">Letzte Aktualisierung: <span id="footerUpdate">–</span></p>
+        </div>
+    </footer>
+
+    <script>
+        // ==================== STATE ====================
+        let allStocks = [];
+        let currentCountry = "all";
+        let sortConfig = { key: "perf1y", direction: "desc" };
+        let charts = {};
+
+        // ==================== UTIL ====================
+        function formatNumber(val, decimals = 2) {
+            if (val === null || val === undefined || isNaN(val)) return "–";
+            return val.toLocaleString("de-DE", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+        }
+
+        function formatPercent(val) {
+            if (val === null || val === undefined || isNaN(val)) return "–";
+            const sign = val > 0 ? "+" : "";
+            return `${sign}${val.toFixed(2)}%`;
+        }
+
+        function perfClass(val) {
+            if (val === null || val === undefined || isNaN(val)) return "neutral";
+            return val > 0 ? "positive" : val < 0 ? "negative" : "neutral";
+        }
+
+        function flagClass(country) {
+            return country === "USA" ? "flag-usa" : "flag-ch";
+        }
+
+        // ==================== DATA LOADING ====================
+        async function loadData() {
+            try {
+                const resp = await fetch("../data/stocks.json");
+                if (!resp.ok) throw new Error("Daten nicht gefunden");
+                allStocks = await resp.json();
+
+                // Rang hinzufügen (nach 1J Performance)
+                updateRanking();
+
+                const metaResp = await fetch("../data/stocks.json");
+                const data = await metaResp.json();
+                const timestamps = data.map(d => d.fetched_at).filter(Boolean);
+                const latest = timestamps.length ? timestamps[0] : "–";
+                document.getElementById("lastUpdate").textContent = latest;
+                document.getElementById("footerUpdate").textContent = latest;
+
+                renderAll();
+            } catch (e) {
+                console.error(e);
+                document.getElementById("stockBody").innerHTML = `
+                    <tr><td colspan="12" class="px-4 py-8 text-center text-[var(--color-danger)]">
+                        Fehler beim Laden der Daten. Bitte <button onclick="loadData()" class="underline">erneut versuchen</button>.
+                    </td></tr>`;
+            }
+        }
+
+        function updateRanking() {
+            const filtered = allStocks.filter(s => s.perf_1y !== null && s.perf_1y !== undefined);
+            filtered.sort((a, b) => b.perf_1y - a.perf_1y);
+            filtered.forEach((s, i) => s.rank = i + 1);
+        }
+
+        // ==================== RENDER ====================
+        function renderAll() {
+            renderSummary();
+            renderTable();
+            renderCharts();
+        }
+
+        function renderSummary() {
+            const filtered = currentCountry === "all" ? allStocks : allStocks.filter(s => s.country === currentCountry);
+            const valid = filtered.filter(s => s.perf_1y !== null);
+            const avgPerf1y = valid.length ? valid.reduce((a, b) => a + b.perf_1y, 0) / valid.length : 0;
+            const avgPe = valid.filter(s => s.pe_ratio).reduce((a, b) => a + (b.pe_ratio || 0), 0) / valid.filter(s => s.pe_ratio).length || 0;
+            const best = valid.sort((a, b) => b.perf_1y - a.perf_1y)[0];
+            const worst = valid.sort((a, b) => a.perf_1y - b.perf_1y)[0];
+
+            document.getElementById("summaryCards").innerHTML = `
+                <div class="card p-5 animate-in">
+                    <p class="text-sm text-[var(--color-text-muted)]">Ø 1J Performance</p>
+                    <p class="text-2xl font-bold ${perfClass(avgPerf1y)}">${formatPercent(avgPerf1y)}</p>
+                </div>
+                <div class="card p-5 animate-in delay-1">
+                    <p class="text-sm text-[var(--color-text-muted)]">Ø KGV (P/E)</p>
+                    <p class="text-2xl font-bold">${formatNumber(avgPe, 1)}</p>
+                </div>
+                <div class="card p-5 animate-in delay-2">
+                    <p class="text-sm text-[var(--color-text-muted)]">Top Performer</p>
+                    <p class="text-lg font-bold ${best ? perfClass(best.perf_1y) : ''}">${best ? `${best.ticker} ${formatPercent(best.perf_1y)}` : "–"}</p>
+                </div>
+                <div class="card p-5 animate-in delay-3">
+                    <p class="text-sm text-[var(--color-text-muted)]">Schlechtester</p>
+                    <p class="text-lg font-bold ${worst ? perfClass(worst.perf_1y) : ''}">${worst ? `${worst.ticker} ${formatPercent(worst.perf_1y)}` : "–"}</p>
+                </div>
+            `;
+        }
+
+        function getFilteredSorted() {
+            let filtered = currentCountry === "all" ? allStocks : allStocks.filter(s => s.country === currentCountry);
+
+            filtered.sort((a, b) => {
+                let valA = a[sortConfig.key];
+                let valB = b[sortConfig.key];
+                if (valA === null || valA === undefined) valA = sortConfig.direction === "asc" ? Infinity : -Infinity;
+                if (valB === null || valB === undefined) valB = sortConfig.direction === "asc" ? Infinity : -Infinity;
+                if (typeof valA === "string") valA = valA.toLowerCase();
+                if (typeof valB === "string") valB = valB.toLowerCase();
+                if (valA < valB) return sortConfig.direction === "asc" ? -1 : 1;
+                if (valA > valB) return sortConfig.direction === "asc" ? 1 : -1;
+                return 0;
+            });
+            return filtered;
+        }
+
+        function renderTable() {
+            const stocks = getFilteredSorted();
+            const tbody = document.getElementById("stockBody");
+            tbody.innerHTML = stocks.map((s, i) => `
+                <tr class="hover:bg-[var(--color-border)]/30 transition-colors">
+                    <td class="px-4 py-3 text-sm font-medium">${s.rank || i + 1}</td>
+                    <td class="px-4 py-3 text-sm ${flagClass(s.country)}">${s.country === "USA" ? "USA" : "CH"}</td>
+                    <td class="px-4 py-3 text-sm font-mono font-medium">${s.ticker}</td>
+                    <td class="px-4 py-3 text-sm max-w-xs truncate" title="${s.name}">${s.name}</td>
+                    <td class="px-4 py-3 text-sm text-[var(--color-text-muted)] max-w-xs truncate" title="${s.sector}">${s.sector}</td>
+                    <td class="px-4 py-3 text-sm text-right font-mono">${s.currency} ${formatNumber(s.price)}</td>
+                    <td class="px-4 py-3 text-sm text-right">${formatNumber(s.pe_ratio)}</td>
+                    <td class="px-4 py-3 text-sm text-right ${perfClass(s.roe)}">${formatPercent(s.roe)}</td>
+                    <td class="px-4 py-3 text-sm text-right">${formatPercent(s.dividend_yield)}</td>
+                    <td class="px-4 py-3 text-sm text-right font-medium ${perfClass(s.perf_1mo)}">${formatPercent(s.perf_1mo)}</td>
+                    <td class="px-4 py-3 text-sm text-right font-medium ${perfClass(s.perf_3mo)}">${formatPercent(s.perf_3mo)}</td>
+                    <td class="px-4 py-3 text-sm text-right font-medium ${perfClass(s.perf_1y)}">${formatPercent(s.perf_1y)}</td>
+                </tr>
+            `).join("");
+
+            // Sortier-Indikatoren aktualisieren
+            document.querySelectorAll(".sortable").forEach(th => {
+                th.classList.remove("sort-asc", "sort-desc");
+                if (th.dataset.sort === sortConfig.key) {
+                    th.classList.add(sortConfig.direction === "asc" ? "sort-asc" : "sort-desc");
+                }
+            });
+        }
+
+        // ==================== CHARTS ====================
+        function destroyCharts() {
+            Object.values(charts).forEach(c => c.destroy());
+            charts = {};
+        }
+
+        function renderCharts() {
+            destroyCharts();
+            const filtered = currentCountry === "all" ? allStocks : allStocks.filter(s => s.country === currentCountry);
+            const valid = filtered.filter(s => s.perf_1y !== null && s.perf_1y !== undefined);
+
+            // Chart 1: Top 10 1Y Performance
+            const top10 = [...valid].sort((a, b) => b.perf_1y - a.perf_1y).slice(0, 10);
+            charts.perf1y = new Chart(document.getElementById("perf1yChart"), {
+                type: "bar",
+                data: {
+                    labels: top10.map(s => s.ticker),
+                    datasets: [{
+                        label: "1J Performance (%)",
+                        data: top10.map(s => s.perf_1y),
+                        backgroundColor: top10.map(s => s.perf_1y > 0 ? "#10b981" : "#ef4444"),
+                        borderRadius: 6,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, grid: { color: "var(--color-border)" } }, x: { grid: { display: false } } }
+                }
+            });
+
+            // Chart 2: PE vs ROE Scatter
+            const scatterData = valid.filter(s => s.pe_ratio && s.roe && s.pe_ratio < 100).map(s => ({
+                x: s.pe_ratio, y: s.roe,
+                label: `${s.ticker} (${s.country === "USA" ? "US" : "CH"})`
+            }));
+            charts.peRoe = new Chart(document.getElementById("peRoeChart"), {
+                type: "scatter",
+                data: { datasets: [{ label: "Aktien", data: scatterData, backgroundColor: "rgba(30,58,95,0.7)", pointRadius: 6 }] },
+                options: {
+                    responsive: true, maintainAspectRatio: true,
+                    plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => `${ctx.raw.label}: KGV ${ctx.raw.x.toFixed(1)}, ROE ${ctx.raw.y.toFixed(1)}%` } } },
+                    scales: {
+                        x: { title: { display: true, text: "KGV (P/E)" }, grid: { color: "var(--color-border)" } },
+                        y: { title: { display: true, text: "ROE (%)" }, grid: { color: "var(--color-border)" } }
+                    }
+                }
+            });
+
+            // Chart 3: Sector Distribution
+            const sectorCounts = {};
+            valid.forEach(s => { sectorCounts[s.sector] = (sectorCounts[s.sector] || 0) + 1; });
+            const sectorLabels = Object.keys(sectorCounts).sort((a, b) => sectorCounts[b] - sectorCounts[a]);
+            charts.sector = new Chart(document.getElementById("sectorChart"), {
+                type: "doughnut",
+                data: {
+                    labels: sectorLabels,
+                    datasets: [{ data: sectorLabels.map(k => sectorCounts[k]), backgroundColor: [
+                        "#1e3a5f", "#2d5a8a", "#3b82f6", "#60a5fa", "#93c5fd", "#bfdbfe", "#dbeafe", "#eff6ff", "#e8a838", "#fbbf24"
+                    ] }]
+                },
+                options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: "right", labels: { font: { size: 11 } } } } }
+            });
+
+            // Chart 4: 1M vs 3M Performance Scatter
+            const perfData = valid.filter(s => s.perf_1mo !== null && s.perf_3mo !== null).map(s => ({
+                x: s.perf_1mo, y: s.perf_3mo,
+                label: s.ticker
+            }));
+            charts.perfScatter = new Chart(document.getElementById("perfScatterChart"), {
+                type: "scatter",
+                data: { datasets: [{ label: "Aktien", data: perfData, backgroundColor: "rgba(232,168,56,0.7)", pointRadius: 6 }] },
+                options: {
+                    responsive: true, maintainAspectRatio: true,
+                    plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => `${ctx.raw.label}: 1M ${ctx.raw.x.toFixed(1)}%, 3M ${ctx.raw.y.toFixed(1)}%` } } },
+                    scales: {
+                        x: { title: { display: true, text: "1M Performance (%)" }, grid: { color: "var(--color-border)" } },
+                        y: { title: { display: true, text: "3M Performance (%)" }, grid: { color: "var(--color-border)" } }
+                    }
+                }
+            });
+        }
+
+        // ==================== EVENTS ====================
+        document.getElementById("countryTabs").addEventListener("click", e => {
+            const btn = e.target.closest(".tab-btn");
+            if (!btn) return;
+            currentCountry = btn.dataset.country;
+            document.querySelectorAll(".tab-btn").forEach(b => {
+                b.classList.toggle("border-[var(--color-primary)]", b.dataset.country === currentCountry);
+                b.classList.toggle("text-[var(--color-primary)]", b.dataset.country === currentCountry);
+                b.classList.toggle("border-transparent", b.dataset.country !== currentCountry);
+            });
+            renderAll();
+        });
+
+        document.getElementById("stockTable").addEventListener("click", e => {
+            const th = e.target.closest(".sortable");
+            if (!th) return;
+            const key = th.dataset.sort;
+            if (sortConfig.key === key) {
+                sortConfig.direction = sortConfig.direction === "asc" ? "desc" : "asc";
+            } else {
+                sortConfig.key = key;
+                sortConfig.direction = ["perf1m", "perf3m", "perf1y", "roe"].includes(key) ? "desc" : "asc";
+            }
+            renderTable();
+        });
+
+        document.getElementById("refreshBtn").addEventListener("click", () => {
+            const btn = document.getElementById("refreshBtn");
+            btn.textContent = "Lade...";
+            btn.disabled = true;
+            loadData().finally(() => {
+                btn.textContent = "Daten aktualisieren";
+                btn.disabled = false;
+            });
+        });
+
+        // ==================== INIT ====================
+        loadData();
+    </script>
+</body>
+</html>
